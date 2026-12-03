@@ -78,3 +78,46 @@ export const calculateNumericLineHeight = (lineHeight, fontObject, overrides = {
 
     return numLineHeight;
 };
+
+/**
+ * Checks whether an opentype.js fontObject can render a character, either via a direct
+ * cmap lookup or via Unicode canonical decomposition (matching browser text shaping).
+ *
+ * @param {Object|null|undefined} fontObject - Parsed opentype.js font object
+ * @param {string} char - Single character to check
+ * @returns {boolean}
+ */
+export const hasGlyphForChar = (fontObject, char) => {
+    if (!fontObject || !char) return false;
+
+    const hasDirectGlyph = (c) => {
+        try {
+            return fontObject.charToGlyphIndex(c) !== 0;
+        } catch {
+            return false;
+        }
+    };
+
+    if (hasDirectGlyph(char)) return true;
+
+    const nfd = char.normalize('NFD');
+    if (nfd === char) return false;
+
+    const parts = [...nfd];
+    if (parts.every(hasDirectGlyph)) return true;
+
+    // Also check partial canonical composition prefixes (e.g., 'ế' -> 'ê' + '\u0301')
+    for (let i = parts.length - 1; i >= 2; i--) {
+        const prefix = parts.slice(0, i).join('');
+        const composedPrefix = prefix.normalize('NFC');
+        if (
+            composedPrefix !== prefix &&
+            hasDirectGlyph(composedPrefix) &&
+            parts.slice(i).every(hasDirectGlyph)
+        ) {
+            return true;
+        }
+    }
+
+    return false;
+};

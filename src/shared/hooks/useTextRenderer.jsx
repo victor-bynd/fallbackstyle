@@ -4,6 +4,7 @@ import { useTypography } from '../context/useTypography';
 import { useUI } from '../context/UIContext';
 import { useFontStack } from './useFontStack';
 import { getFallbackFontFamily, getUploadedFontFamily } from '../utils/fontFamilyUtils';
+import { hasGlyphForChar } from '../utils/fontUtils';
 
 export const useTextRenderer = () => {
     const { fontStyles, getFontsForStyle, getPrimaryFontFromStyle } = useFontManagement();
@@ -113,6 +114,14 @@ export const useTextRenderer = () => {
             }
         }
 
+        const effectiveFontFamily = isHidden
+            ? fallbackFontStackString
+            : `${primaryFamily}, ${fallbackFontStackString}`;
+        const primaryWeight = primarySettings.weight || 400;
+        const primaryVariationSettings = (effectivePrimaryFont?.isVariable || effectivePrimaryFont?.axes?.weight)
+            ? `'wght' ${primaryWeight}`
+            : undefined;
+
         // --- OPTIMIZATION START ---
         // Fast Path: If no visual debugging aids are needed, use native CSS rendering.
         // This avoids creating thousands of DOM nodes for character segmentation.
@@ -127,17 +136,13 @@ export const useTextRenderer = () => {
             return (
                 <span
                     style={{
-                        fontFamily: isHidden
-                            ? fallbackFontStackString
-                            : `${primaryFamily}, ${fallbackFontStackString}`,
+                        fontFamily: effectiveFontFamily,
                         color: effectivePrimaryColor,
                         verticalAlign: 'baseline',
                         letterSpacing: `${primarySettings.letterSpacing}em`,
                         lineHeight: 'inherit',
-                        fontWeight: primarySettings.weight || 400,
-                        fontVariationSettings: (effectivePrimaryFont?.isVariable || effectivePrimaryFont?.axes?.weight)
-                            ? `'wght' ${primarySettings.weight || 400}`
-                            : undefined
+                        fontWeight: primaryWeight,
+                        fontVariationSettings: primaryVariationSettings
                     }}
                 >
                     {processedContent}
@@ -147,24 +152,19 @@ export const useTextRenderer = () => {
         // --- OPTIMIZATION END ---
 
         return [...processedContent].map((char, index) => {
-            // Fix: If primaryFontObject is missing (e.g. System Font), assume character exists (index 1).
-            // Only use 0 (missing) if we have an object and it returns 0.
-            const glyphIndex = primaryFontObject ? primaryFontObject.charToGlyphIndex(char) : 1;
-            const isMissing = isHidden || glyphIndex === 0;
+            // Fix: If primaryFontObject is missing (e.g. System Font), assume character exists.
+            // Check canonical decomposition too so glyph detection matches browser shaping.
+            const hasPrimaryGlyph = primaryFontObject ? hasGlyphForChar(primaryFontObject, char) : true;
+            const isMissing = isHidden || !hasPrimaryGlyph;
 
             if (isMissing && fallbackFontStack.length > 0) {
                 let usedFallback = null;
 
                 for (const fallback of fallbackFontStack) {
                     if (fallback.fontObject) {
-                        try {
-                            const fallbackGlyphIndex = fallback.fontObject.charToGlyphIndex(char);
-                            if (fallbackGlyphIndex !== 0) {
-                                usedFallback = fallback;
-                                break;
-                            }
-                        } catch {
-                            // Ignore errors
+                        if (hasGlyphForChar(fallback.fontObject, char)) {
+                            usedFallback = fallback;
+                            break;
                         }
                     } else {
                         // System fallback (no object to check) - assume used
@@ -219,7 +219,7 @@ export const useTextRenderer = () => {
                     <span
                         key={index}
                         style={{
-                            fontFamily: fallbackFontStackString,
+                            fontFamily: effectiveFontFamily,
                             color: fontColor,
                             letterSpacing: `${fallbackSettings.letterSpacing}em`,
                             verticalAlign: 'baseline',
@@ -247,11 +247,13 @@ export const useTextRenderer = () => {
                 <span
                     key={index}
                     style={{
-                        fontFamily: primaryFamily,
+                        fontFamily: effectiveFontFamily,
                         color: finalColor,
                         verticalAlign: 'baseline',
                         letterSpacing: `${primarySettings.letterSpacing}em`,
                         lineHeight: 'inherit',
+                        fontWeight: primaryWeight,
+                        fontVariationSettings: primaryVariationSettings,
                         ...inlineBoxStyle
                     }}
                 >

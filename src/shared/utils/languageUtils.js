@@ -1,4 +1,5 @@
 import { languageCharacters } from '../data/languageCharacters';
+import { hasGlyphForChar } from './fontUtils';
 
 /**
  * Computes character coverage for a language against the currently loaded fonts.
@@ -57,9 +58,7 @@ export const computeLanguageCoverage = (langId, fonts, primaryFontOverrides, fal
     for (const char of chars) {
         let covered = false;
         for (const fontObj of fontObjects) {
-            try {
-                if (fontObj.charToGlyphIndex(char) !== 0) { covered = true; break; }
-            } catch { /* ignore */ }
+            if (hasGlyphForChar(fontObj, char)) { covered = true; break; }
         }
         if (!covered) missing++;
     }

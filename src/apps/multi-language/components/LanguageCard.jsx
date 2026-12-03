@@ -11,7 +11,7 @@ import LanguageCardHeader from './LanguageCardHeader';
 import LanguageEditPanel from './LanguageEditPanel';
 import { languageCharacters } from '../../../shared/data/languageCharacters';
 import MetricGuidesOverlay from '../../../shared/components/MetricGuidesOverlay';
-import { calculateNumericLineHeight } from '../../../shared/utils/fontUtils';
+import { calculateNumericLineHeight, hasGlyphForChar } from '../../../shared/utils/fontUtils';
 import { TOOLTIPS } from '../../../shared/constants/tooltips';
 
 const LanguageCard = ({ language, isHighlighted, isMenuOpen, onToggleMenu, setHighlitLanguageId }) => {
@@ -235,17 +235,12 @@ const LanguageCard = ({ language, isHighlighted, isMenuOpen, onToggleMenu, setHi
 
         return charsToCheck.filter(char => {
             // Check primary
-            if (metricsPrimaryFontObject && metricsPrimaryFontObject.charToGlyphIndex(char) !== 0) return false;
+            if (metricsPrimaryFontObject && hasGlyphForChar(metricsPrimaryFontObject, char)) return false;
 
             // Check fallbacks
             for (const fallback of metricsFallbackFontStack) {
-                if (fallback.fontObject) {
-                    // Some fonts might throw on charToGlyphIndex
-                    try {
-                        if (fallback.fontObject.charToGlyphIndex(char) !== 0) return false;
-                    } catch {
-                        // ignore
-                    }
+                if (fallback.fontObject && hasGlyphForChar(fallback.fontObject, char)) {
+                    return false;
                 }
             }
             return true;
